@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rustico Pizza – Billing</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style id="pageStyle"></style>
+<style>
+:root{--red:#b3261e;--cream:#fff8f0;--ink:#2b2b2b;--mute:#777;--line:#e6ddd2;--green:#1e8e3e;--wa:#25D366}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink)}
+header{background:var(--red);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:20px}
+nav button{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;padding:7px 12px;border-radius:6px;cursor:pointer;margin-left:4px;font-size:14px}
+nav button.active{background:#fff;color:var(--red);font-weight:600}
+main{padding:14px;max-width:1200px;margin:auto}
+.tab{display:none}.tab.active{display:block}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:16px}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+label{font-size:12px;color:var(--mute);display:block;margin-bottom:3px}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-family:inherit;background:#fff}
+input:disabled,select:disabled{background:#f3f3f3}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.pz{border:1px solid var(--line);border-radius:8px;padding:10px}
+.pz h4{margin:0 0 8px;font-size:14px}
+.veg{display:inline-block;width:11px;height:11px;border:1.5px solid var(--green);margin-right:6px;position:relative;vertical-align:-1px}
+.veg::after{content:"";position:absolute;inset:2px;background:var(--green);border-radius:50%}
+.veg.nv{border-color:var(--red)}.veg.nv::after{background:var(--red)}
+.sizes{display:flex;gap:6px}
+.sizes button{flex:1;padding:6px 2px;border:1px solid var(--red);background:#fff;color:var(--red);border-radius:6px;cursor:pointer;font-size:12px;line-height:1.3}
+.sizes button:hover:not(:disabled){background:var(--red);color:#fff}
+.sizes button:disabled{opacity:.3;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.num{text-align:right}
+.qb{width:26px;height:26px;border:1px solid var(--line);background:#fff;border-radius:4px;cursor:pointer}
+#totals td{border:none;padding:3px 6px}
+#totals tr.grand td{font-size:19px;font-weight:700;border-top:2px solid var(--ink);padding-top:6px}
+.btn{padding:10px 14px;border:none;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+.btn-red{background:var(--red);color:#fff}.btn-wa{background:var(--wa);color:#fff}.btn-dark{background:#333;color:#fff}.btn-light{background:#eee;color:#333}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.small{font-size:12px;color:var(--mute)}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;background:#fde2e1;color:var(--red)}
+.banner{display:none;background:#e8f5e9;border:1px solid #a5d6a7;color:#1b5e20;padding:8px;border-radius:6px;margin-bottom:10px;font-size:13px}
+.ib{border:1px solid var(--line);background:#fff;border-radius:5px;padding:4px 7px;cursor:pointer;margin:1px}
+.help{font-size:12px;color:var(--mute);margin-top:3px}
+.danger{border-color:#f5c2c0}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:99;max-width:90%}
+#authGate{max-width:420px;margin:7vh auto;padding:22px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.06)}
+#authGate h2{margin-top:0;color:var(--red)}#authGate .row{display:block}#authGate input{margin:5px 0 12px}
+#authError{color:#b3261e;font-size:13px;min-height:18px;margin:8px 0}
+#sessionBar{font-size:12px;display:flex;align-items:center;gap:8px}#sessionBar button{padding:5px 9px;border:1px solid #fff;background:transparent;color:#fff;border-radius:5px}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block}}
+.rcpt{font-family:"Courier New",monospace;color:#000;padding:3mm}
+.rcpt .c{text-align:center}.rcpt hr{border:none;border-top:1px dashed #000;margin:4px 0}
+.rcpt table{font-size:inherit}.rcpt td,.rcpt th{border:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>🍕 <span id="hdrName">Rustico Pizza</span> · Billing</h1>
+  <nav>
+    <button data-t="billing" class="active" onclick="showTab('billing')">Billing</button>
+    <button data-t="history" onclick="showTab('history')">History</button>
+    <button data-t="menu" onclick="showTab('menu')">Menu</button>
+    <button data-t="settings" onclick="showTab('settings')">Settings</button>
+  </nav>
+</header>
+
+<div id="sessionBar" style="display:none;padding:8px 16px;background:#7f1d1d;color:#fff;justify-content:flex-end"><span id="sessionUser"></span><button onclick="rpLogout()">Sign out</button></div>
+<section id="authGate">
+  <h2>🍕 Rustico Pizza</h2><p class="small">Sign in to access billing.</p>
+  <label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Your email">
+  <label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password">
+  <button class="btn btn-red" style="width:100%" onclick="rpLogin()">Sign in</button>
+  <div id="authError" role="alert"></div>
+</section>
+<main id="appMain" style="display:none">
+<!-- ================= BILLING ================= -->
+<section id="tab-billing" class="tab active">
+  <div class="grid2">
+    <div>
+      <div class="card">
+        <div class="row">
+          <div><label>Customer Name</label><input id="custName" placeholder="Optional"></div>
+          <div><label>Mobile (10 digits)</label><input id="custMobile" inputmode="numeric" maxlength="14" placeholder="Needed for WhatsApp"></div>
+        </div>
+        <div class="row" style="margin-bottom:0">
+          <div><label>Order Type</label><select id="orderType"><option>Dine-in</option><option>Takeaway</option><option>Delivery</option></select></div>
+          <div><label>Payment Mode</label><select id="payMode"><option>Cash</option><option>UPI</option><option>Card</option><option>Other</option></select></div>
+        </div>
+      </div>
+      <div class="card">
+        <input id="search" placeholder="Search pizza…" oninput="renderMenuGrid()" style="margin-bottom:10px">
+        <div id="menuGrid" class="menu-grid"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <div id="savedBanner" class="banner"></div>
+        <table>
+          <thead><tr><th>Item</th><th>Qty</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody id="cartBody"></tbody>
+        </table>
+        <div class="row" style="margin-top:10px">
+          <div><label>Discount Type</label><select id="discType" onchange="renderCart()"><option value="amt">₹ Amount</option><option value="pct">% Percent</option></select></div>
+          <div><label>Discount</label><input id="discVal" type="number" min="0" value="0" oninput="renderCart()"></div>
+        </div>
+        <table id="totals"></table>
+        <div class="actions">
+          <button class="btn btn-red" onclick="act('print')">🖨 Print</button>
+          <button class="btn btn-wa" onclick="act('wa')">💬 WhatsApp</button>
+          <button class="btn btn-dark" onclick="act('pdf')">📄 Share / Save PDF</button>
+          <button class="btn btn-dark" onclick="act('link')">🔗 Send PDF Link</button>
+        </div>
+        <button class="btn btn-light" style="width:100%;margin-top:8px" onclick="newBill()">➕ New Bill</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HISTORY ================= -->
+<section id="tab-history" class="tab">
+  <div class="card">
+    <div class="row">
+      <div><label>Date (blank = all)</label><input type="date" id="histDate" onchange="renderHistory()"></div>
+      <div style="display:flex;gap:6px;align-items:end;flex-wrap:wrap">
+        <button class="btn btn-light" onclick="exportCSV()">⬇ Export CSV</button>
+        <button class="btn btn-light" onclick="backup()">💾 Backup</button>
+        <label class="btn btn-light" style="margin:0;color:#333;font-size:14px">♻ Restore<input type="file" accept=".json" onchange="restore(this)" style="display:none"></label>
+      </div>
+    </div>
+    <div id="histSummary"></div>
+  </div>
+  <div class="card" style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Bill No</th><th>Date/Time</th><th>Customer</th><th>Mode</th><th class="num">Amount</th><th>Actions</th></tr></thead>
+      <tbody id="histBody"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= MENU ================= -->
+<section id="tab-menu" class="tab">
+  <div class="card" style="overflow-x:auto">
+    <h3>Pizza Menu & Prices</h3>
+    <p class="small">Set a price to 0 if that size is not available. Untick "Active" to hide an item without deleting it. Price changes apply only to new bills.</p>
+    <table>
+      <thead><tr><th style="min-width:180px">Name</th><th>Type</th><th>7" ₹</th><th>9" ₹</th><th>11" ₹</th><th>Active</th><th></th></tr></thead>
+      <tbody id="menuBody"></tbody>
+    </table>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn btn-light" onclick="addPizza()">➕ Add Pizza</button>
+      <button class="btn btn-red" onclick="saveMenu()">💾 Save Menu</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section id="tab-settings" class="tab">
+  <div class="card">
+    <h3>Shop Details</h3>
+    <div class="row">
+      <div><label>Shop Name</label><input id="s_shopName"></div>
+      <div><label>Phone</label><input id="s_phone"></div>
+    </div>
+    <div class="row"><div><label>Address (Enter for new line)</label><textarea id="s_address" rows="2"></textarea></div></div>
+    <div class="row">
+      <div><label>FSSAI Licence/Registration No.</label><input id="s_fssai" maxlength="14"><div class="help">14 digits. Must be shown on bills.</div></div>
+      <div><label>Footer Message</label><input id="s_footer"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>GST</h3>
+    <div class="row">
+      <div><label>GST Status</label>
+        <select id="s_gstMode">
+          <option value="none">Not registered (plain Bill)</option>
+          <option value="composition">Composition scheme (Bill of Supply)</option>
+          <option value="regular">Regular – charge GST (Tax Invoice)</option>
+        </select></div>
+      <div><label>GSTIN</label><input id="s_gstin" maxlength="15" style="text-transform:uppercase"></div>
+    </div>
+    <div class="row">
+      <div><label>GST Rate % (Regular only)</label><input id="s_gstRate" type="number" step="0.01"></div>
+      <div><label>Menu prices are…</label><select id="s_inclusive"><option value="true">Inclusive of GST</option><option value="false">Exclusive (GST added on top)</option></select></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Billing & Printing</h3>
+    <div class="row">
+      <div><label>Bill No. Prefix (1–5 chars)</label><input id="s_prefix" maxlength="5"><div class="help">Format: PREFIX/26-27/0001 (resets each FY)</div></div>
+      <div><label>Paper Size</label><select id="s_paper"><option value="58">58 mm thermal</option><option value="80">80 mm thermal</option><option value="A4">A4</option></select></div>
+      <div><label>WhatsApp Country Code</label><input id="s_cc"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>PDF Link Server (optional)</h3>
+    <div class="row">
+      <div><label>Google Apps Script Web App URL</label><input id="s_cloudUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
+      <div><label>Secret Key (same as in script)</label><input id="s_cloudKey" type="password"></div>
+    </div>
+  </div>
+  <button class="btn btn-red" onclick="saveSettings()">💾 Save Settings</button>
+  <div class="card danger" style="margin-top:20px">
+    <h3>Start Fresh (use only before going live)</h3>
+    <p class="small">Permanently deletes all shared bills. Menu and settings are kept. Use the separate Admin invoice-series reset only when the financial year has no bills.</p>
+    <button class="btn btn-light" onclick="clearAllData()">🗑 Clear all bills</button>
+  </div>
+</section>
+</main>
+
+<div id="printArea"></div>
+<div id="toast"></div>
+
+<script>
+/* ---------- Storage & helpers ---------- */
+const LS={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const $=id=>document.getElementById(id);
+const r2=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
+const f2=n=>Number(n).toFixed(2);
+const inr=n=>'₹'+f2(n);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const SIZE={s:'7"',m:'9"',l:'11"'};
+const pad=n=>String(n).padStart(2,'0');
+const localDate=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fyOf=d=>{const s=d.getMonth()>=3?d.getFullYear():d.getFullYear()-1;return pad(s%100)+'-'+pad((s+1)%100)};
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3000)}
+
+const DEFAULT_SETTINGS={shopName:'Rustico Pizza',
+  address:'1st Floor, Silver Velley, A 8-9, Ring Rd,\nBhavnagar - 364001',
+  phone:'+91 78784 64545',fssai:'',footer:'Thank you! Visit again.',
+  gstMode:'none',gstin:'',gstRate:5,inclusive:true,prefix:'RP',paper:'80',cc:'91',cloudUrl:'',cloudKey:''};
+// Menu as per menu card (7" / 9" / 11"). 0 = size not available.
+const DEFAULT_MENU=[
+ ['Rusticos Chef Special',0,0,790],
+ ['Truffle Garlic Cream',290,460,680],
+ ['Authentic Desi Paneer',290,460,680],
+ ['Rosita Arrostito',320,510,750],
+ ['Chicago Double Margherita',290,460,680],
+ ['Deep Dish Pesto Perfetto',290,460,680],
+ ['Smoky Harvest Veggies',320,510,750],
+ ['Deep Dish White Velvet',290,460,680],
+ ['Peri Peri Flamme',290,460,680],
+ ['Veg Paradiso',290,460,680]
+].map(([name,s,m,l])=>({id:uid(),name,veg:true,s,m,l,active:true}));
+
+let settings={...DEFAULT_SETTINGS,...LS.get('rp_settings',{})};
+let menu=LS.get('rp_menu',null); if(!menu){menu=DEFAULT_MENU;LS.set('rp_menu',menu)}
+let bills=LS.get('rp_bills',[]);
+let counters=LS.get('rp_counters',{});
+let cart=[], savedBill=null;
+
+/* ---------- One-time upgrade from version 1 (placeholder menu) ---------- */
+const DATA_VERSION=2;
+if(LS.get('rp_version',1)<DATA_VERSION){
+  menu=DEFAULT_MENU; LS.set('rp_menu',menu);
+  if(!settings.address||settings.address==='Bhavnagar, Gujarat')settings.address=DEFAULT_SETTINGS.address;
+  if(!settings.phone)settings.phone=DEFAULT_SETTINGS.phone;
+  LS.set('rp_settings',settings); LS.set('rp_version',DATA_VERSION);
+}
+
+/* ---------- Tabs ---------- */
+function showTab(t){
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.t===t));
+  if(t==='billing')renderMenuGrid(); if(t==='history')renderHistory(); if(t==='menu')renderMenuEditor(); if(t==='settings')loadSettingsForm();
+}
+
+/* ---------- Billing ---------- */
+function renderMenuGrid(){
+  const q=($('search').value||'').toLowerCase();
+  const list=menu.filter(p=>p.active&&p.name.toLowerCase().includes(q));
+  $('menuGrid').innerHTML=list.length?list.map(p=>`<div class="pz"><h4><span class="veg ${p.veg?'':'nv'}"></span>${esc(p.name)}</h4>
+    <div class="sizes">${['s','m','l'].map(k=>`<button ${p[k]>0?'':'disabled'} onclick="addItem('${p.id}','${k}')">${esc(SIZE[k])}<br><b>${p[k]>0?'₹'+p[k]:'—'}</b></button>`).join('')}</div></div>`).join('')
+    :'<p class="small">No items found. Add pizzas in the Menu tab.</p>';
+}
+function guardSaved(){if(savedBill){toast('Bill already saved. Click "New Bill" to start another.');return true}return false}
+function addItem(id,k){
+  if(guardSaved())return;
+  const p=menu.find(x=>x.id===id); if(!p)return;
+  const ex=cart.find(c=>c.id===id&&c.size===k);
+  if(ex)ex.qty++; else cart.push({id,name:p.name,veg:p.veg,size:k,rate:Number(p[k]),qty:1});
+  renderCart();
+}
+function chQty(i,d){if(guardSaved())return;cart[i].qty+=d;if(cart[i].qty<=0)cart.splice(i,1);renderCart()}
+
+function calc(items,discType,discVal,s){
+  const sub=r2(items.reduce((a,c)=>a+c.rate*c.qty,0));
+  const dv=Math.max(Number(discVal)||0,0);
+  const disc=r2(discType==='pct'?sub*Math.min(dv,100)/100:Math.min(dv,sub));
+  const net=r2(sub-disc);
+  let taxable=net,cgst=0,sgst=0;
+  if(s.gstMode==='regular'){
+    const rate=Number(s.gstRate)||0;
+    taxable=s.inclusive?r2(net*100/(100+rate)):net;
+    const tax=s.inclusive?r2(net-taxable):r2(net*rate/100);
+    cgst=sgst=r2(tax/2);
+  }
+  const total=r2(taxable+cgst+sgst), grand=Math.round(total), roundOff=r2(grand-total);
+  return {sub,disc,net,taxable,cgst,sgst,total,roundOff,grand};
+}
+
+function renderCart(){
+  $('cartBody').innerHTML=cart.length?cart.map((c,i)=>`<tr>
+    <td><span class="veg ${c.veg?'':'nv'}"></span>${esc(c.name)}<br><span class="small">${esc(SIZE[c.size])} @ ₹${c.rate}</span></td>
+    <td style="white-space:nowrap"><button class="qb" onclick="chQty(${i},-1)">−</button> ${c.qty} <button class="qb" onclick="chQty(${i},1)">+</button></td>
+    <td class="num">${inr(c.rate*c.qty)}</td><td><button class="qb" onclick="chQty(${i},-${c.qty})">✕</button></td></tr>`).join('')
+    :'<tr><td colspan="4" class="small" style="text-align:center;padding:18px">Tap a pizza size to add it</td></tr>';
+  const s=savedBill?savedBill.snap:settings;
+  const t=savedBill?savedBill.t:calc(cart,$('discType').value,$('discVal').value,s);
+  const row=(k,v,cls='')=>`<tr class="${cls}"><td>${k}</td><td class="num">${v}</td></tr>`;
+  let h=row('Sub Total',inr(t.sub));
+  if(t.disc)h+=row('Discount','−'+inr(t.disc));
+  if(s.gstMode==='regular')h+=row('Taxable Value',inr(t.taxable))+row(`CGST @ ${s.gstRate/2}%`,inr(t.cgst))+row(`SGST @ ${s.gstRate/2}%`,inr(t.sgst));
+  if(t.roundOff)h+=row('Round Off',(t.roundOff>0?'+':'')+f2(t.roundOff));
+  h+=row('Grand Total',inr(t.grand),'grand');
+  $('totals').innerHTML=h;
+}
+
+function cleanMobile(v){let m=String(v||'').replace(/\D/g,'');if(m.length===12&&m.startsWith('91'))m=m.slice(2);if(m.length===11&&m.startsWith('0'))m=m.slice(1);return m}
+
+function saveBill(){
+  if(savedBill)return savedBill;
+  if(!cart.length){toast('Add at least one item');return null}
+  const mob=cleanMobile($('custMobile').value);
+  if(mob&&mob.length!==10){toast('Enter a valid 10-digit mobile number');return null}
+  const now=new Date(), fy=fyOf(now);
+  counters[fy]=(counters[fy]||0)+1; LS.set('rp_counters',counters);
+  const {cloudUrl,cloudKey,...snap}=settings;
+  const b={no:`${settings.prefix}/${fy}/${String(counters[fy]).padStart(4,'0')}`,date:now.toISOString(),
+    customer:$('custName').value.trim(),mobile:mob,orderType:$('orderType').value,payMode:$('payMode').value,
+    items:JSON.parse(JSON.stringify(cart)),discType:$('discType').value,discVal:Number($('discVal').value)||0,snap,cancelled:false};
+  b.t=calc(b.items,b.discType,b.discVal,b.snap);
+  bills.push(b); LS.set('rp_bills',bills);
+  savedBill=b; lockUI(true); toast('Saved as '+b.no);
+  return b;
+}
+function lockUI(on){
+  ['custName','custMobile','orderType','payMode','discType','discVal'].forEach(id=>$(id).disabled=on);
+  $('savedBanner').style.display=on?'block':'none';
+  if(on)$('savedBanner').textContent='✔ Saved as '+savedBill.no+' — locked. Use the buttons below, or start a New Bill.';
+  renderCart();
+}
+function newBill(){
+  cart=[];savedBill=null;
+  ['custName','custMobile'].forEach(id=>$(id).value='');$('discVal').value=0;$('discType').value='amt';
+  lockUI(false);renderMenuGrid();
+}
+function act(kind){
+  const b=saveBill(); if(!b)return;
+  if(kind==='print')printBill(b);
+  if(kind==='wa')sendWAText(b);
+  if(kind==='pdf')sharePDF(b);
+  if(kind==='link')sendLink(b);
+}
+
+/* ---------- Print ---------- */
+function titleOf(s){return s.gstMode==='regular'?'TAX INVOICE':s.gstMode==='composition'?'BILL OF SUPPLY':'BILL'}
+function receiptHTML(b){
+  const s=b.snap,t=b.t,d=new Date(b.date);
+  const narrow=s.paper==='58';
+  const w=s.paper==='A4'?'190mm':(narrow?'52mm':'72mm'), fs=narrow?'10px':'12px';
+  const N='text-align:right;white-space:nowrap;padding-left:5px;vertical-align:bottom';
+  const line=(k,v,bold)=>`<tr><td style="padding:2px 0">${bold?'<b>'+k+'</b>':k}</td><td style="${N}">${bold?'<b>'+v+'</b>':v}</td></tr>`;
+
+  let items;
+  if(narrow){
+    // 58 mm: name on one line, "qty x rate ........ amount" on the next
+    items=`<table style="width:100%;border-collapse:collapse">
+      <tr><th style="text-align:left">Item</th><th style="${N}">Amt</th></tr>
+      ${b.items.map(i=>`<tr><td colspan="2" style="padding-top:4px">${esc(i.name)} (${esc(SIZE[i.size])})</td></tr>
+      <tr><td style="padding-left:8px">${i.qty} x ${f2(i.rate)}</td><td style="${N}">${f2(i.rate*i.qty)}</td></tr>`).join('')}
+    </table>`;
+  }else{
+    // 80 mm / A4: fixed column widths with spacing
+    items=`<table style="width:100%;border-collapse:collapse;table-layout:fixed">
+      <colgroup><col style="width:42%"><col style="width:10%"><col style="width:22%"><col style="width:26%"></colgroup>
+      <tr><th style="text-align:left">Item</th><th style="${N}">Qty</th><th style="${N}">Rate</th><th style="${N}">Amt</th></tr>
+      ${b.items.map(i=>`<tr>
+        <td style="padding:4px 0;word-wrap:break-word">${esc(i.name)} (${esc(SIZE[i.size])})</td>
+        <td style="${N}">${i.qty}</td>
+        <td style="${N}">${f2(i.rate)}</td>
+        <td style="${N}">${f2(i.rate*i.qty)}</td></tr>`).join('')}
+    </table>`;
+  }
+
+  let h=`<div class="rcpt" style="width:${w};font-size:${fs}">
+  <div class="c"><b style="font-size:1.5em">${esc(s.shopName)}</b><br>${esc(s.address).replace(/\n/g,'<br>')}
+  ${s.phone?'<br>Ph: '+esc(s.phone):''}${s.gstin&&s.gstMode!=='none'?'<br>GSTIN: '+esc(s.gstin):''}${s.fssai?'<br>FSSAI Lic. No: '+esc(s.fssai):''}</div><hr>
+  <div class="c"><b>${titleOf(s)}</b>${s.gstMode==='composition'?'<br><small>Composition taxable person, not eligible to collect tax on supplies</small>':''}</div><hr>
+  Bill No: ${esc(b.no)}<br>Date: ${d.toLocaleString('en-IN')}<br>
+  ${b.customer?'Customer: '+esc(b.customer)+'<br>':''}${b.mobile?'Mobile: '+b.mobile+'<br>':''}
+  ${esc(b.orderType)} | ${esc(b.payMode)}${b.cancelled?'<br><b>*** CANCELLED ***</b>':''}<hr>
+  ${items}<hr><table style="width:100%;border-collapse:collapse">`;
+  h+=line('Sub Total',f2(t.sub));
+  if(t.disc)h+=line('Discount','-'+f2(t.disc));
+  if(s.gstMode==='regular')h+=line('Taxable Value',f2(t.taxable))+line(`CGST @${s.gstRate/2}%`,f2(t.cgst))+line(`SGST @${s.gstRate/2}%`,f2(t.sgst));
+  if(t.roundOff)h+=line('Round Off',f2(t.roundOff));
+  h+=line('GRAND TOTAL','₹'+f2(t.grand),true)+'</table><hr>';
+  if(s.gstMode==='regular')h+=`<div class="c"><small>SAC 996331 – Restaurant service${s.inclusive?' | Prices incl. GST':''}</small></div>`;
+  return h+`<div class="c">${esc(s.footer)}</div></div>`;
+}
+function printBill(b){
+  const p=b.snap.paper;
+  $('pageStyle').textContent=p==='A4'?'@page{size:A4;margin:10mm}':`@page{size:${p}mm auto;margin:0}`;
+  $('printArea').innerHTML=receiptHTML(b);
+  setTimeout(()=>window.print(),100);
+}
+
+/* ---------- WhatsApp text ---------- */
+function waText(b,link){
+  const s=b.snap,t=b.t;
+  let m=`*${s.shopName}*\n${titleOf(s)} | No: ${b.no}\nDate: ${new Date(b.date).toLocaleString('en-IN')}\n`;
+  if(b.customer)m+=`Customer: ${b.customer}\n`;
+  m+='------------------------------\n';
+  b.items.forEach(i=>m+=`${i.name} (${SIZE[i.size]}) x${i.qty} = ₹${f2(i.rate*i.qty)}\n`);
+  m+='------------------------------\n'+`Sub Total: ₹${f2(t.sub)}\n`;
+  if(t.disc)m+=`Discount: -₹${f2(t.disc)}\n`;
+  if(s.gstMode==='regular')m+=`CGST: ₹${f2(t.cgst)} | SGST: ₹${f2(t.sgst)}\n`;
+  if(t.roundOff)m+=`Round Off: ${f2(t.roundOff)}\n`;
+  m+=`*Total: ₹${f2(t.grand)}*\n`;
+  if(link)m+=`\n📄 Download your bill (PDF):\n${link}\n`;
+  return m+`\n${s.footer}`;
+}
+const waURL=(b,text)=>`https://wa.me/${settings.cc}${b.mobile}?text=${encodeURIComponent(text)}`;
+function sendWAText(b){if(!b.mobile)return toast('Customer mobile number is missing on this bill');window.open(waURL(b,waText(b)),'_blank')}
+
+/* ---------- PDF ---------- */
+const clean=x=>String(x??'').replace(/₹/g,'Rs.').replace(/[^\x20-\x7E\n]/g,'');
+const fileName=b=>'Bill-'+b.no.replace(/\//g,'-')+'.pdf';
+function drawPDF(doc,b){
+  const s=b.snap,t=b.t,W=80,M=4,R=W-M; let y=7;
+  const C=(txt,size=9,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);
+    doc.splitTextToSize(clean(txt),W-2*M).forEach(l=>{doc.text(l,W/2,y,{align:'center'});y+=size*0.45})};
+  const L=(l,r,bold=false,size=9)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);
+    doc.splitTextToSize(clean(l),r!==undefined?W-2*M-24:W-2*M).forEach((x,i)=>{doc.text(x,M,y);if(i===0&&r!==undefined)doc.text(clean(r),R,y,{align:'right'});y+=size*0.42})};
+  const HR=()=>{doc.setLineDashPattern([1,1],0);doc.line(M,y-1.8,R,y-1.8);y+=2.2};
+  C(s.shopName,14,true);y+=1;
+  String(s.address).split('\n').forEach(a=>C(a,8));
+  if(s.phone)C('Ph: '+s.phone,8);
+  if(s.gstin&&s.gstMode!=='none')C('GSTIN: '+s.gstin,8);
+  if(s.fssai)C('FSSAI Lic. No: '+s.fssai,8);
+  HR();C(titleOf(s),10,true);
+  if(s.gstMode==='composition')C('Composition taxable person, not eligible to collect tax on supplies',7);
+  HR();
+  L('Bill No: '+b.no);L('Date: '+new Date(b.date).toLocaleString('en-IN'));
+  if(b.customer)L('Customer: '+b.customer);
+  if(b.mobile)L('Mobile: '+b.mobile);
+  L(b.orderType+' | '+b.payMode);
+  if(b.cancelled)C('*** CANCELLED ***',10,true);
+  HR();
+  b.items.forEach(i=>{L(`${i.name} (${SIZE[i.size]})`,f2(i.rate*i.qty));L(`   ${i.qty} x ${f2(i.rate)}`,undefined,false,8)});
+  HR();
+  L('Sub Total',f2(t.sub));
+  if(t.disc)L('Discount','-'+f2(t.disc));
+  if(s.gstMode==='regular'){L('Taxable Value',f2(t.taxable));L(`CGST @${s.gstRate/2}%`,f2(t.cgst));L(`SGST @${s.gstRate/2}%`,f2(t.sgst))}
+  if(t.roundOff)L('Round Off',f2(t.roundOff));
+  y+=1;L('GRAND TOTAL','Rs. '+f2(t.grand),true,11);y+=1;HR();
+  if(s.gstMode==='regular')C('SAC 996331 - Restaurant service'+(s.inclusive?' | Prices incl. GST':''),7);
+  C(s.footer,8);
+  return y;
+}
+function makePDF(b){
+  if(!window.jspdf){toast('PDF library not loaded. Check internet and reload.');return null}
+  const {jsPDF}=window.jspdf;
+  const h=drawPDF(new jsPDF({unit:'mm',format:[80,1000]}),b)+6;
+  const doc=new jsPDF({unit:'mm',format:[80,Math.max(h,90)]});
+  drawPDF(doc,b); return doc;
+}
+async function sharePDF(b){
+  const doc=makePDF(b); if(!doc)return;
+  const name=fileName(b), file=new File([doc.output('blob')],name,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:name,text:`Bill ${b.no} – ${b.snap.shopName}`});return}
+    catch(e){if(e.name==='AbortError')return}
+  }
+  doc.save(name); toast('PDF downloaded. Attach it in WhatsApp.');
+}
+async function sendLink(b){
+  if(!settings.cloudUrl){toast('Set up the PDF Link Server in Settings first');return showTab('settings')}
+  if(!b.mobile)return toast('Customer mobile number is missing on this bill');
+  if(b.link)return window.open(waURL(b,waText(b,b.link)),'_blank');
+  const doc=makePDF(b); if(!doc)return;
+  const w=window.open('about:blank','_blank'); // opened now so the popup blocker allows it
+  toast('Uploading PDF…');
+  try{
+    const ctrl=new AbortController(), to=setTimeout(()=>ctrl.abort(),30000);
+    const res=await fetch(settings.cloudUrl,{method:'POST',signal:ctrl.signal,
+      body:JSON.stringify({key:settings.cloudKey,fileName:fileName(b),base64:doc.output('datauristring').split(',')[1]})});
+    clearTimeout(to);
+    const j=await res.json(); if(!j.ok)throw new Error(j.error||'Upload failed');
+    b.link=j.url; LS.set('rp_bills',bills);
+    const url=waURL(b,waText(b,j.url));
+    if(w)w.location.href=url; else window.location.href=url;
+  }catch(e){if(w)w.close();toast('Upload failed: '+(e.name==='AbortError'?'timeout':e.message))}
+}
+
+/* ---------- History ---------- */
+function renderHistory(){
+  const d=$('histDate').value;
+  const list=bills.filter(b=>!d||localDate(new Date(b.date))===d).slice().reverse();
+  const live=list.filter(b=>!b.cancelled);
+  const sum=k=>r2(live.reduce((a,b)=>a+b.t[k],0));
+  const byMode={}; live.forEach(b=>byMode[b.payMode]=r2((byMode[b.payMode]||0)+b.t.grand));
+  $('histSummary').innerHTML=`<table><tr><th>Bills</th><th>Cancelled</th><th class="num">Gross Sales</th><th class="num">Discount</th><th class="num">GST</th><th class="num">Net Collected</th></tr>
+    <tr><td>${live.length}</td><td>${list.length-live.length}</td><td class="num">${inr(sum('sub'))}</td><td class="num">${inr(sum('disc'))}</td><td class="num">${inr(sum('cgst')+sum('sgst'))}</td><td class="num"><b>${inr(sum('grand'))}</b></td></tr></table>
+    <p class="small">${Object.entries(byMode).map(([k,v])=>`${esc(k)}: ${inr(v)}`).join(' &nbsp;|&nbsp; ')||'No sales'}</p>`;
+  $('histBody').innerHTML=list.map(b=>{const i=bills.indexOf(b);return `<tr>
+    <td>${esc(b.no)} ${b.cancelled?'<span class="badge">Cancelled</span>':''}</td>
+    <td>${new Date(b.date).toLocaleString('en-IN')}</td>
+    <td>${esc(b.customer||'—')}<br><span class="small">${b.mobile||''}</span></td>
+    <td>${esc(b.payMode)}</td><td class="num">${inr(b.t.grand)}</td>
+    <td style="white-space:nowrap"><button class="ib" title="Print" onclick="hAct(${i},'print')">🖨</button><button class="ib" title="WhatsApp" onclick="hAct(${i},'wa')">💬</button><button class="ib" title="PDF" onclick="hAct(${i},'pdf')">📄</button><button class="ib" title="PDF link" onclick="hAct(${i},'link')">🔗</button>${b.cancelled?'':`<button class="ib" title="Cancel bill" onclick="hAct(${i},'cancel')">⛔</button>`}</td></tr>`}).join('')
+    ||'<tr><td colspan="6" class="small" style="text-align:center">No bills</td></tr>';
+}
+function hAct(i,k){
+  const b=bills[i];
+  if(k==='print')printBill(b); if(k==='wa')sendWAText(b); if(k==='pdf')sharePDF(b); if(k==='link')sendLink(b);
+  if(k==='cancel'&&confirm(`Cancel bill ${b.no}? It stays in records marked CANCELLED (bill numbers are never reused).`)){
+    b.cancelled=true;b.cancelledAt=new Date().toISOString();LS.set('rp_bills',bills);renderHistory();
+  }
+}
+function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function exportCSV(){
+  const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  const head=['Bill No','Date','Customer','Mobile','Order Type','Payment','Items','Sub Total','Discount','Taxable','CGST','SGST','Round Off','Grand Total','Status'];
+  const rows=bills.map(b=>[b.no,new Date(b.date).toLocaleString('en-IN'),b.customer,b.mobile,b.orderType,b.payMode,
+    b.items.map(i=>`${i.name} ${SIZE[i.size]} x${i.qty}`).join('; '),b.t.sub,b.t.disc,b.t.taxable,b.t.cgst,b.t.sgst,b.t.roundOff,b.t.grand,b.cancelled?'Cancelled':'Active']);
+  download(`Rustico-Sales-${localDate(new Date())}.csv`,'\uFEFF'+[head,...rows].map(r=>r.map(q).join(',')).join('\n'),'text/csv');
+}
+function backup(){const {cloudKey,...s}=settings;download(`Rustico-Backup-${localDate(new Date())}.json`,JSON.stringify({settings:s,menu,bills,counters},null,1),'application/json')}
+function restore(inp){
+  const f=inp.files[0]; if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.bills)||!Array.isArray(d.menu))throw 0;
+    if(!confirm(`Replace current data with backup (${d.bills.length} bills)?`))return;
+    settings={...DEFAULT_SETTINGS,...d.settings,cloudKey:settings.cloudKey};menu=d.menu;bills=d.bills;counters=d.counters||{};
+    LS.set('rp_settings',settings);LS.set('rp_menu',menu);LS.set('rp_bills',bills);LS.set('rp_counters',counters);
+    applyHeader();renderHistory();toast('Backup restored')}catch(e){toast('Invalid backup file')}};
+  r.readAsText(f); inp.value='';
+}
+function clearAllData(){
+  if(!bills.length)return toast('No bills to clear');
+  if(!confirm(`Delete ALL ${bills.length} bills and reset numbering to 0001?\nOnly do this before issuing real bills.`))return;
+  if(prompt('Type DELETE to confirm')!=='DELETE')return toast('Cancelled');
+  bills=[];counters={};LS.set('rp_bills',bills);LS.set('rp_counters',counters);newBill();toast('All bills cleared. Next bill starts at 0001.');
+}
+
+/* ---------- Menu editor ---------- */
+function renderMenuEditor(){
+  $('menuBody').innerHTML=menu.map((p,i)=>`<tr>
+    <td><input value="${esc(p.name)}" onchange="menu[${i}].name=this.value.trim()"></td>
+    <td><select onchange="menu[${i}].veg=this.value==='1'"><option value="1" ${p.veg?'selected':''}>Veg</option><option value="0" ${p.veg?'':'selected'}>Non-Veg</option></select></td>
+    ${['s','m','l'].map(k=>`<td><input type="number" min="0" step="1" value="${p[k]}" style="width:85px" onchange="menu[${i}].${k}=Math.max(Number(this.value)||0,0)"></td>`).join('')}
+    <td><input type="checkbox" ${p.active?'checked':''} style="width:auto" onchange="menu[${i}].active=this.checked"></td>
+    <td><button class="ib" onclick="delPizza(${i})">✕</button></td></tr>`).join('');
+}
+function addPizza(){menu.push({id:uid(),name:'New Pizza',veg:true,s:0,m:0,l:0,active:true});renderMenuEditor()}
+function delPizza(i){if(confirm(`Delete "${menu[i].name}"? (Tip: untick Active to just hide it.)`)){menu.splice(i,1);renderMenuEditor()}}
+function saveMenu(){
+  if(menu.some(p=>!p.name))return toast('Pizza name cannot be blank');
+  if(menu.some(p=>p.active&&!(p.s||p.m||p.l)))return toast('Each active pizza needs at least one price');
+  LS.set('rp_menu',menu);renderMenuGrid();toast('Menu saved');
+}
+
+/* ---------- Settings ---------- */
+function loadSettingsForm(){Object.keys(DEFAULT_SETTINGS).forEach(k=>{const el=$('s_'+k);if(el)el.value=String(settings[k])})}
+function saveSettings(){
+  const n={};Object.keys(DEFAULT_SETTINGS).forEach(k=>n[k]=$('s_'+k).value.trim());
+  n.gstin=n.gstin.toUpperCase();n.inclusive=n.inclusive==='true';n.gstRate=Number(n.gstRate)||0;n.address=$('s_address').value;
+  n.cc=n.cc.replace(/\D/g,'')||'91';
+  if(!n.shopName)return toast('Shop name is required');
+  if(n.gstMode!=='none'){
+    if(!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(n.gstin))return toast('GSTIN format is invalid');
+    if(!n.gstin.startsWith('24')&&!confirm('GSTIN state code is not 24 (Gujarat). Save anyway?'))return;
+  }
+  if(n.fssai&&!/^\d{14}$/.test(n.fssai))return toast('FSSAI number must be exactly 14 digits');
+  if(!/^[A-Za-z0-9]{1,5}$/.test(n.prefix))return toast('Prefix must be 1–5 letters/digits');
+  if(n.prefix!==settings.prefix&&bills.length&&!confirm('Changing the prefix mid-year breaks the bill number series. Continue?'))return;
+  settings=n;LS.set('rp_settings',settings);applyHeader();renderCart();toast('Settings saved');
+}
+function applyHeader(){$('hdrName').textContent=settings.shopName;document.title=settings.shopName+' – Billing'}
+
+/* ---------- Init ---------- */
+$('histDate').value=localDate(new Date());
+applyHeader();renderMenuGrid();renderCart();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script>
+
+<script>
+/* ---------- Supabase authentication + shared database layer ---------- */
+const RP_SUPABASE_URL = 'https://icutregzalkkjrdorput.supabase.co';
+const RP_SUPABASE_KEY = 'sb_publishable_kT8ywaph93CHnfb0R0HjeQ_eCQwB3v0';
+const rpSupabase = window.supabase.createClient(RP_SUPABASE_URL, RP_SUPABASE_KEY);
+let rpUser = null, rpRole = null, rpRemoteReady = false;
+const rpErr = (e) => (e && e.message) ? e.message : String(e || 'Unknown error');
+
+async function rpLogin(){
+  $('authError').textContent='';
+  const email=$('loginEmail').value.trim(), password=$('loginPassword').value;
+  if(!email||!password){$('authError').textContent='Enter your email and password.';return;}
+  const {error}=await rpSupabase.auth.signInWithPassword({email,password});
+  if(error){$('authError').textContent=rpErr(error);return;}
+  await rpStartSession();
+}
+async function rpLogout(){await rpSupabase.auth.signOut();location.reload();}
+async function rpStartSession(){
+  $('authError').textContent='';
+  const {data:{user}}=await rpSupabase.auth.getUser();
+  if(!user){$('authGate').style.display='block';$('appMain').style.display='none';$('sessionBar').style.display='none';return;}
+  try{
+    const {data:profile,error:pe}=await rpSupabase.from('profiles').select('role').eq('user_id',user.id).single();
+    if(pe)throw pe;
+    rpUser=user;rpRole=profile.role;
+    const {data:rows,error:de}=await rpSupabase.from('app_data').select('data_key,data_value'); if(de)throw de;
+    const data=Object.fromEntries((rows||[]).map(x=>[x.data_key,x.data_value]));
+    if(data.settings)settings={...DEFAULT_SETTINGS,...data.settings,cloudUrl:settings.cloudUrl||'',cloudKey:settings.cloudKey||''};
+    if(Array.isArray(data.menu))menu=data.menu;
+    const {data:billRows,error:be}=await rpSupabase.from('bills').select('*').order('created_at',{ascending:true}); if(be)throw be;
+    bills=(billRows||[]).map(row=>({...row.payload,no:row.invoice_no,date:row.payload.date||row.invoice_date,cancelled:row.status==='cancelled'}));
+    rpRemoteReady=true;
+    $('authGate').style.display='none';$('appMain').style.display='block';$('sessionBar').style.display='flex';
+    $('sessionUser').textContent=(user.email||'Signed in')+' · '+rpRole.toUpperCase();
+    // Client users cannot access administrative tabs or controls.
+    document.querySelectorAll('nav button[data-t="menu"],nav button[data-t="settings"]').forEach(x=>x.style.display=rpRole==='admin'?'':'none');
+    const clearBtn=document.querySelector('button[onclick="clearAllData()"]'); if(clearBtn)clearBtn.style.display=rpRole==='admin'?'':'none';
+    applyHeader();renderMenuGrid();renderCart();renderHistory();showTab('billing');
+  }catch(e){$('authGate').style.display='block';$('authError').textContent='Could not load account data: '+rpErr(e);await rpSupabase.auth.signOut();}
+}
+async function rpSaveAppData(key,value){
+  const {error}=await rpSupabase.from('app_data').upsert({data_key:key,data_value:value,updated_at:new Date().toISOString()},{onConflict:'data_key'});
+  if(error)throw error;
+}
+
+// Replace local-only bill creation with a database insert. The database trigger
+// assigns the unique RP/YY-YY/0001 invoice number.
+saveBill = async function(){
+  if(savedBill)return savedBill;
+  if(!cart.length){toast('Add at least one item');return null;}
+  const mob=cleanMobile($('custMobile').value);
+  if(mob&&mob.length!==10){toast('Enter a valid 10-digit mobile number');return null;}
+  const now=new Date(), {cloudUrl,cloudKey,...snap}=settings;
+  const b={date:now.toISOString(),customer:$('custName').value.trim(),mobile:mob,
+    orderType:$('orderType').value,payMode:$('payMode').value,
+    items:JSON.parse(JSON.stringify(cart)),discType:$('discType').value,
+    discVal:Number($('discVal').value)||0,snap,cancelled:false};
+  b.t=calc(b.items,b.discType,b.discVal,b.snap);
+  const invoiceDate=localDate(now);
+  const {data,error}=await rpSupabase.from('bills').insert({invoice_date:invoiceDate,total:b.t.grand,status:'active',payload:b}).select('id,invoice_no').single();
+  if(error){toast('Could not save bill: '+rpErr(error));return null;}
+  b.id=data.id;b.no=data.invoice_no;bills.push(b);savedBill=b;lockUI(true);toast('Saved as '+b.no);return b;
+};
+act = async function(kind){
+  const b=await saveBill();if(!b)return;
+  if(kind==='print')printBill(b);if(kind==='wa')sendWAText(b);if(kind==='pdf')sharePDF(b);if(kind==='link')sendLink(b);
+};
+// Persist menu/settings in shared Supabase app_data. Only Admin policies allow writes.
+saveMenu = async function(){
+  if(rpRole!=='admin')return toast('Admin access required');
+  if(menu.some(p=>!p.name))return toast('Pizza name cannot be blank');
+  if(menu.some(p=>p.active&&!(p.s||p.m||p.l)))return toast('Each active pizza needs at least one price');
+  try{await rpSaveAppData('menu',menu);renderMenuGrid();toast('Shared menu saved');}catch(e){toast('Menu save failed: '+rpErr(e));}
+};
+const rpOriginalSaveSettings=saveSettings;
+saveSettings = async function(){
+  if(rpRole!=='admin')return toast('Admin access required');
+  const old=JSON.stringify(settings);rpOriginalSaveSettings();
+  if(JSON.stringify(settings)===old)return;
+  try{const {cloudUrl,cloudKey,...safe}=settings;await rpSaveAppData('settings',safe);toast('Shared settings saved');}
+  catch(e){toast('Settings save failed: '+rpErr(e));}
+};
+// Cancellation is a shared status update. The database trigger restricts Clients
+// to this one permitted change.
+const rpOriginalHAct=hAct;
+hAct = async function(i,k){
+  const b=bills[i];if(!b)return;
+  if(k==='cancel'){
+    if(b.cancelled)return;
+    if(!confirm(`Cancel bill ${b.no}? It remains in the records marked CANCELLED.`))return;
+    const {error}=await rpSupabase.from('bills').update({status:'cancelled'}).eq('id',b.id);
+    if(error){toast('Cancellation failed: '+rpErr(error));return;}
+    b.cancelled=true;b.cancelledAt=new Date().toISOString();renderHistory();toast('Bill cancelled');return;
+  }
+  return rpOriginalHAct(i,k);
+};
+// Permanent deletion and clearing are Admin-only and are performed in the database.
+clearAllData = async function(){
+  if(rpRole!=='admin')return toast('Admin access required');
+  if(!bills.length)return toast('No bills to clear');
+  if(!confirm(`Permanently delete all ${bills.length} bills? This cannot be undone.`))return;
+  if(prompt('Type DELETE to confirm')!=='DELETE')return toast('Cancelled');
+  const {error}=await rpSupabase.from('bills').delete().not('id','is',null);
+  if(error)return toast('Delete failed: '+rpErr(error));
+  bills=[];newBill();renderHistory();toast('All bills permanently deleted');
+};
+// Admin-only reset uses the protected database function, never browser counters.
+async function rpResetInvoiceSeries(){
+  if(rpRole!=='admin')return toast('Admin access required');
+  const fy=prompt('Financial year to reset (for example 26-27):');if(!fy)return;
+  const {data,error}=await rpSupabase.rpc('admin_reset_invoice_series',{p_fiscal_year:fy.trim()});
+  if(error)return toast('Reset failed: '+rpErr(error));
+  toast(data||'Invoice series reset');
+}
+// Add the reset control without changing the existing settings layout.
+const rpSettingsCard=document.querySelector('#tab-settings .card.danger');
+if(rpSettingsCard){const reset=document.createElement('button');reset.className='btn btn-light';reset.style.marginLeft='8px';reset.textContent='↻ Reset invoice series';reset.onclick=rpResetInvoiceSeries;rpSettingsCard.appendChild(reset);}
+
+// Do not expose restore as a way to bypass server-side numbering or permissions.
+const restoreLabel=document.querySelector('#tab-history label.btn');if(restoreLabel)restoreLabel.style.display='none';
+// Remove local storage's role in the live app; it is no longer the shared source of truth.
+rpSupabase.auth.onAuthStateChange((_event,session)=>{if(session&&!rpRemoteReady)setTimeout(rpStartSession,0);});
+rpSupabase.auth.getSession().then(({data})=>{if(data.session)rpStartSession();});
+</script>
+
+</body>
+</html>
